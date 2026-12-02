@@ -416,9 +416,9 @@ dependencies = [
 
 [[package]]
 name = "darkbio-crypto"
-version = "0.21.3"
+version = "0.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f479b1a36dc6892964820688691786b922c84c283c1a0806d23e0721a3342fa0"
+checksum = "efa25589fb981410c5bf6d7a0812754c26d1fb5ae1cee5898a0fef95c7acbab1"
 dependencies = [
  "base64",
  "chacha20poly1305",
@@ -441,9 +441,9 @@ dependencies = [
 
 [[package]]
 name = "darkbio-crypto-cbor-derive"
-version = "0.21.3"
+version = "0.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f690b61d0d91d7ba6c90ebfeb76775abdb040cef2a3a07c2392b4b26a831470"
+checksum = "93ba5a4ed72473aa519f78e6244dc2f97785d0579f595e797a9e9207341ecdb5"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -452,9 +452,9 @@ dependencies = [
 
 [[package]]
 name = "darkbio-trust"
-version = "0.8.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cde48ea17584343ef789b8454ecaef0464182cdce61645ac286a38230d269f48"
+checksum = "13ccd9134eb0d35b21631f9ddc3481abaa10c3627fd330574b06579842748de2"
 dependencies = [
  "darkbio-crypto",
  "hex",
