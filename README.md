@@ -2,7 +2,7 @@
 
 [![](https://img.shields.io/crates/v/darkbio-wire.svg)](https://crates.io/crates/darkbio-wire)
 [![](https://docs.rs/darkbio-wire/badge.svg)](https://docs.rs/darkbio-wire)
-[![](https://github.com/dark-bio/wire-rs/workflows/tests/badge.svg)](https://github.com/dark-bio/wire-rs/actions/workflows/ci.yml)
+[![](https://github.com/dark-bio/wire-rs/actions/workflows/tests.yml/badge.svg)](https://github.com/dark-bio/wire-rs/actions/workflows/tests.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/dark-bio/wire-rs/blob/main/LICENSE)
 
 This crate implements the encrypted protocol between an [Ark](https://dark.bio) enclave and the host it is plugged into. It turns any duplex byte stream into encrypted sessions with a verified Ark, carrying protobuf requests and replies in both directions.

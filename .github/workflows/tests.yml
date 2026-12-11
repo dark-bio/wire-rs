@@ -1,19 +1,25 @@
 name: tests
 
+# Builds and tests the crate on Linux, macOS and Windows and fuzzes it. It also
+# checks formatting, lints, docs, API compatibility, the generated sources and
+# the test vectors.
 on:
   push:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
   schedule:
-    - cron: "0 3 * * *"
+    - cron: "17 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   test:
-    name: Test on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -52,13 +58,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: cargo fmt --all -- --check
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
 
   clippy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: cargo clippy --all-features --all-targets -- -D warnings
+
+      - name: Run clippy
+        run: cargo clippy --all-features --all-targets -- -D warnings
 
   docs:
     runs-on: ubuntu-latest
@@ -66,7 +76,9 @@ jobs:
       RUSTDOCFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v7
-      - run: cargo doc --all-features --no-deps
+
+      - name: Build the docs
+        run: cargo doc --all-features --no-deps
 
   semver:
     if: github.event_name == 'pull_request'
@@ -83,7 +95,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: |
+
+      - name: Check that the generated sources are current
+        run: |
           make generate
           if [ -n "$(git status --porcelain src/protocol/generated)" ]; then
             git status --short src/protocol/generated
@@ -95,10 +109,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: taiki-e/install-action@v2
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
-      - run: |
+
+      - name: Check that the test vectors are current
+        run: |
           make vectors
           if [ -n "$(git status --porcelain vectors)" ]; then
             git status --short vectors
