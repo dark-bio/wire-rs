@@ -11,33 +11,36 @@ mod wire;
 /// Prints the host's hardware, software and runtime details, so benchmarks run
 /// on different machines can be compared.
 fn print_system_infos() {
-    use sysinfo::System;
+    use sysinfo::{RefreshKind, System};
 
     // Print the operating system details
     println!("Benchmark Environment:");
     println!(
         "  OS:        {} {}",
-        System::name().unwrap_or_else(|| "Unknown".to_string()),
+        System::name().unwrap_or_else(|_| "Unknown".to_string()),
         System::os_version().unwrap_or_default()
     );
     println!(
         "  Kernel:    {}",
-        System::kernel_version().unwrap_or_else(|| "Unknown".to_string())
+        System::kernel_version().unwrap_or_else(|_| "Unknown".to_string())
     );
     println!("  Arch:      {}", std::env::consts::ARCH);
 
-    // Print the hardware details
-    let sys = System::new_all();
-    let cpus = sys.cpus();
-    if let Some(cpu) = cpus.first() {
-        println!("  CPU:       {}", cpu.brand().trim());
+    // Print the hardware details, skipping them if sysinfo cannot read the
+    // system. The refresh omits processes, since listing them on Linux makes
+    // sysinfo 0.40 call `Vec::set_len` on an uninitialized buffer.
+    if let Ok(sys) = System::new_with_specifics(RefreshKind::everything().without_processes()) {
+        let cpus = sys.cpus();
+        if let Some(cpu) = cpus.first() {
+            println!("  CPU:       {}", cpu.brand().trim());
+        }
+        println!("  Cores:     {}", cpus.len());
+        println!(
+            "  Memory:    {:.2} GB / {:.2} GB",
+            sys.used_memory() as f64 / 1024.0 / 1024.0 / 1024.0,
+            sys.total_memory() as f64 / 1024.0 / 1024.0 / 1024.0
+        );
     }
-    println!("  Cores:     {}", cpus.len());
-    println!(
-        "  Memory:    {:.2} GB / {:.2} GB",
-        sys.used_memory() as f64 / 1024.0 / 1024.0 / 1024.0,
-        sys.total_memory() as f64 / 1024.0 / 1024.0 / 1024.0
-    );
 
     // Print the Rust build details
     #[cfg(debug_assertions)]
