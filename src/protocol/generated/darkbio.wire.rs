@@ -123,9 +123,9 @@ pub mod host_to_ark {
         /// Lists the state of every data slot
         #[prost(message, tag = "1537")]
         SlotList(super::SlotListRequest),
-        /// Resets a slot to empty whatever its state
+        /// Empties a slot in any state
         #[prost(message, tag = "1538")]
-        SlotRepair(super::SlotRepairRequest),
+        SlotReset(super::SlotResetRequest),
         /// Removes the contents of a filled slot
         #[prost(message, tag = "1539")]
         SlotDelete(super::SlotDeleteRequest),
@@ -278,9 +278,9 @@ pub mod ark_to_host {
         /// Current state of every data slot
         #[prost(message, tag = "1537")]
         SlotList(super::SlotListResponse),
-        /// Acknowledges the reset slot
+        /// Confirms the slot was reset
         #[prost(message, tag = "1538")]
-        SlotRepair(super::SlotRepairResponse),
+        SlotReset(super::SlotResetResponse),
         /// Acknowledges the deleted slot
         #[prost(message, tag = "1539")]
         SlotDelete(super::SlotDeleteResponse),
@@ -935,22 +935,22 @@ pub struct SlotListResponse {
     #[prost(message, repeated, tag = "1")]
     pub slots: ::prost::alloc::vec::Vec<SlotStatus>,
 }
-/// SlotRepairRequest resets a slot to empty regardless of its current state.
-/// Unlike SlotDelete (which requires the slot to be filled), repair is a stateless
-/// force cleanup that removes any leftover metadata and/or files on disk. It is
-/// intended for recovering from corruption or half-written state after crashes.
+/// SlotResetRequest empties a slot in any state and removes any files and
+/// metadata left on disk. Unlike SlotDeleteRequest, a reset does not require a
+/// healthy, filled slot. The host sends this request to recover from corruption,
+/// or from a crash that left a slot half written.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct SlotRepairRequest {
-    /// Slot to repair (reset to empty)
+pub struct SlotResetRequest {
+    /// Slot to reset
     #[prost(enumeration = "SlotKind", tag = "1")]
     pub slot: i32,
 }
-/// SlotRepairResponse is an empty ack of the repair request.
+/// SlotResetResponse confirms that the slot was reset.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct SlotRepairResponse {}
-/// SlotDeleteRequest removes the contents of a filled slot. The slot must be
-/// in a healthy, filled state; corrupted or half-written slots must be cleaned
-/// up via SlotRepair instead.
+pub struct SlotResetResponse {}
+/// SlotDeleteRequest removes a slot's contents. The slot must be in a healthy,
+/// filled state. A corrupted or half-written slot cannot be deleted, so it must
+/// be reset through SlotResetRequest.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct SlotDeleteRequest {
     /// Slot to delete

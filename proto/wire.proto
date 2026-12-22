@@ -75,7 +75,7 @@ message HostToArk {
     // Slot messages, reserved range 0x601-0x700
 
     SlotListRequest          slot_list = 0x601;           // Lists the state of every data slot
-    SlotRepairRequest        slot_repair = 0x602;         // Resets a slot to empty whatever its state
+    SlotResetRequest         slot_reset = 0x602;          // Empties a slot in any state
     SlotDeleteRequest        slot_delete = 0x603;         // Removes the contents of a filled slot
     SlotIdentifyRequest      slot_identify = 0x604;       // Asks the Ark to identify a file from its first chunk
     SlotUploadStartRequest   slot_upload_start = 0x605;   // Starts uploading a file into a slot
@@ -161,7 +161,7 @@ message ArkToHost {
     // Slot messages, reserved range 0x601-0x700
 
     SlotListResponse          slot_list = 0x601;           // Current state of every data slot
-    SlotRepairResponse        slot_repair = 0x602;         // Acknowledges the reset slot
+    SlotResetResponse         slot_reset = 0x602;          // Confirms the slot was reset
     SlotDeleteResponse        slot_delete = 0x603;         // Acknowledges the deleted slot
     SlotIdentifyResponse      slot_identify = 0x604;       // Identification of the file's first chunk
     SlotUploadStartResponse   slot_upload_start = 0x605;   // Session id of the approved upload
@@ -734,20 +734,20 @@ message SlotListResponse {
   repeated SlotStatus slots = 1; // State of every slot, one entry per slot kind
 }
 
-// SlotRepairRequest resets a slot to empty regardless of its current state.
-// Unlike SlotDelete (which requires the slot to be filled), repair is a stateless
-// force cleanup that removes any leftover metadata and/or files on disk. It is
-// intended for recovering from corruption or half-written state after crashes.
-message SlotRepairRequest {
-  SlotKind slot = 1; // Slot to repair (reset to empty)
+// SlotResetRequest empties a slot in any state and removes any files and
+// metadata left on disk. Unlike SlotDeleteRequest, a reset does not require a
+// healthy, filled slot. The host sends this request to recover from corruption,
+// or from a crash that left a slot half written.
+message SlotResetRequest {
+  SlotKind slot = 1; // Slot to reset
 }
-// SlotRepairResponse is an empty ack of the repair request.
-message SlotRepairResponse {
+// SlotResetResponse confirms that the slot was reset.
+message SlotResetResponse {
 }
 
-// SlotDeleteRequest removes the contents of a filled slot. The slot must be
-// in a healthy, filled state; corrupted or half-written slots must be cleaned
-// up via SlotRepair instead.
+// SlotDeleteRequest removes a slot's contents. The slot must be in a healthy,
+// filled state. A corrupted or half-written slot cannot be deleted, so it must
+// be reset through SlotResetRequest.
 message SlotDeleteRequest {
   SlotKind slot = 1; // Slot to delete
 }

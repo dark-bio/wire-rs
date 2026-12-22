@@ -123,9 +123,9 @@ pub mod host_to_ark {
         /// Lists the state of every data slot
         #[prost(bytes, tag = "1537")]
         SlotList(::prost::bytes::Bytes),
-        /// Resets a slot to empty whatever its state
+        /// Empties a slot in any state
         #[prost(bytes, tag = "1538")]
-        SlotRepair(::prost::bytes::Bytes),
+        SlotReset(::prost::bytes::Bytes),
         /// Removes the contents of a filled slot
         #[prost(bytes, tag = "1539")]
         SlotDelete(::prost::bytes::Bytes),
@@ -278,9 +278,9 @@ pub mod ark_to_host {
         /// Current state of every data slot
         #[prost(bytes, tag = "1537")]
         SlotList(::prost::bytes::Bytes),
-        /// Acknowledges the reset slot
+        /// Confirms the slot was reset
         #[prost(bytes, tag = "1538")]
-        SlotRepair(::prost::bytes::Bytes),
+        SlotReset(::prost::bytes::Bytes),
         /// Acknowledges the deleted slot
         #[prost(bytes, tag = "1539")]
         SlotDelete(::prost::bytes::Bytes),
