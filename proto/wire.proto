@@ -85,7 +85,7 @@ message HostToArk {
 
     // Dataset messages, reserved range 0x701-0x800
 
-    DatasetPathsRequest dataset_paths = 0x701; // Maps every path an app can read, from the dataset view
+    DatasetPathsRequest dataset_paths = 0x701; // Lists every path an arklet can read in the dataset view
 
     // Unreleased messages served by development firmware only, carried opaquely
     // so the public protocol is untouched while they are still under development.
@@ -171,7 +171,7 @@ message ArkToHost {
 
     // Dataset messages, reserved range 0x701-0x800
 
-    DatasetPathsResponse dataset_paths = 0x701; // Every path an app can read, with its description, format and examples
+    DatasetPathsResponse dataset_paths = 0x701; // Every path an arklet can read, with its description, format and examples
 
     // Unreleased messages emitted by development firmware only, in response to
     // a develop request, carried opaquely so the public protocol is untouched
@@ -214,17 +214,17 @@ enum ReservedErrors {
   // sync, notary sync or pairing. It may once the state changes.
   RESERVED_ERRORS_UNAVAILABLE = 4;
 
-  // The peer serves this request but the phone approval it depends on did not
-  // authorize it. The owner declined, or the phone's answer broke the approval's
-  // rules and counts as a decline.
+  // The peer serves this request but the owner's decision on the phone did not
+  // authorize it. The owner declined, or the decision broke the prompt's rules
+  // and counts as a decline.
   RESERVED_ERRORS_UNAUTHORIZED = 5;
 
-  // The peer serves this request but the approval it depends on did not arrive
-  // before its window ran out, on the phone or at the button.
+  // The peer serves this request but the approval it needs did not arrive in
+  // time, on the phone or at the button.
   RESERVED_ERRORS_UNCONFIRMED = 6;
 
-  // The peer serves this request but the approval it depends on could not be
-  // sent to the phone, since the relay failed on the way.
+  // The peer serves this request but could not send the prompt to the phone
+  // because the relay failed.
   RESERVED_ERRORS_UNDELIVERED = 7;
 }
 
@@ -308,9 +308,9 @@ message GenuinityProofResponse {
 // NotarySyncRequest installs the current notary key and revocations on the Ark.
 //
 // The notary root attests the notary key, which signs three sorted revocation
-// lists: app digests by SHA-256, signer keys by fingerprint and publisher names.
+// lists: arklet digests, signer keys by fingerprint and publisher names.
 message NotarySyncRequest {
-  bytes sync = 1; // Sign[Cloud]["notarysync-v1"][null]([notary_cwt, Sign[Notary]["notarization-v1"][null]([app_sha256s, signer_ids, publishers])])
+  bytes sync = 1; // Sign[Cloud]["notarysync-v1"][null]([notary_cwt, Sign[Notary]["notarization-v1"][null]([arklet_digests, signer_ids, publishers])])
 }
 // NotarySyncResponse acknowledges the sync. If the Ark refuses it, the
 // envelope carries the refusal in its err field.
@@ -490,8 +490,8 @@ message RelayOutboundResponse {
 
 // UnlockRequest asks the Ark to open its user data storage.
 //
-// The Ark answers once the owner approves or declines on their phone, or the
-// approval window runs out.
+// The Ark prompts the owner on their phone. It answers once they approve or
+// decline, or once the prompt expires.
 message UnlockRequest{
 }
 // UnlockResponse acknowledges the completed unlock. Any other outcome gets an
@@ -499,159 +499,165 @@ message UnlockRequest{
 message UnlockResponse{
 }
 
-// ExecutionCreateRequest creates a task, naming its main app's module by its
-// 32-byte SHA-256 digest. The Ark answers at once with a new task id, or
-// refuses when it has no free task slot.
+// ExecutionCreateRequest creates a task for a root arklet identified by its
+// digest. The Ark replies immediately with a new task id, or refuses when no
+// task slot is free.
 //
-// The task belongs to the session that created it. Ending that session drops
-// the task at any stage, canceling apps that still run. A task that waits 5s
-// between steps without the host's next request expires.
+// An arklet is a WebAssembly module that ends with a signature section when
+// notarized. Its digest is the SHA-256 of all bytes before that section, or of
+// the whole module if there is no signature section.
+//
+// The task belongs to the session that created it. Ending the session drops
+// the task at any stage and cancels any arklets still running. A task expires
+// if 5s pass between steps without the next request from the host.
 message ExecutionCreateRequest{
-  bytes sha256 = 1; // Main module's SHA-256 digest, exactly 32 bytes
+  bytes digest = 1; // Root arklet's digest, exactly 32 bytes
 }
-// ExecutionCreateResponse contains the new task's id, which every later
-// message about it carries.
+// ExecutionCreateResponse returns the new task's id, carried by every later
+// message for that task.
 message ExecutionCreateResponse{
   uint64 taskid = 1; // Task id to load and start
 }
 
-// ExecutionLoadRequest fetches and checks every module of the task and runs
-// their manifest passes. It fetches the main module first, then dependencies,
-// depth first in manifest order, each distinct module once. The Ark asks the
-// host through exec_module_size and exec_module_read, one request per task
-// in flight. A request left unanswered for 30s fails the task.
+// ExecutionLoadRequest fetches and checks every module in the task and runs
+// each manifest pass. The Ark requests each distinct module once, starting with
+// the root arklet and then its dependencies depth-first in manifest order. It
+// sends exec_module_size and exec_module_read to the host, keeping one request
+// in flight per task. If a request goes unanswered for 30s, the task fails.
 //
-// Loading has no overall deadline. The host waits for the Ark's answer or
-// cancels the task. A task already loaded or started fails this request.
+// Loading has no overall deadline; the host waits for the reply or cancels the
+// task. The Ark refuses this request if the task is already loaded or started.
 message ExecutionLoadRequest{
   uint64 taskid = 1; // Task id returned by ExecutionCreateResponse
 }
-// ExecutionLoadResponse acknowledges that the task is loaded. A refusal gets
-// an error instead.
+// ExecutionLoadResponse confirms that the task is loaded. If the Ark refuses
+// the task, it replies with an error instead.
 message ExecutionLoadResponse{
 }
 
-// ExecutionStartRequest reserves room for the task's approval records and
-// opens the approval on the owner's phone. It fails unless the task is loaded.
+// ExecutionStartRequest reserves room for the task's run and release prompts
+// and opens the run prompt on the owner's phone. The Ark refuses this request
+// unless the task is loaded.
 //
-// The Ark answers once the owner approves. A decline gets the reserved
-// UNAUTHORIZED error, an expired approval UNCONFIRMED, and an approval that
-// could not be sent to the phone UNDELIVERED.
+// The Ark replies once the owner approves. It returns the reserved UNAUTHORIZED
+// error if the owner declines, UNCONFIRMED if the prompt expires, or
+// UNDELIVERED if the prompt cannot be sent to the phone.
 message ExecutionStartRequest{
   uint64 taskid = 1; // Task id returned by ExecutionCreateResponse
 }
-// ExecutionStartResponse acknowledges the owner's approval, after which the
-// task's apps run.
+// ExecutionStartResponse confirms that the owner approved the task. The Ark
+// then runs the task's arklets.
 message ExecutionStartResponse{
 }
 
-// ExecutionCancelRequest cancels a task at any stage before its apps end,
-// including loading and awaiting the owner's approval. Canceling a task whose
-// apps run fails it, and its report then goes to the owner's review like any
-// other. A task whose apps already ended cannot be canceled.
+// ExecutionCancelRequest cancels a task at any stage before its arklets finish,
+// including while loading or waiting for the owner's approval. Canceling while
+// the arklets are running fails the task, and its report goes to the owner for
+// review like any other. Once the arklets finish, the task cannot be canceled.
 message ExecutionCancelRequest{
   uint64 taskid = 1; // Task id to cancel
 }
-// ExecutionCancelResponse acknowledges the canceled task.
+// ExecutionCancelResponse confirms that the task was canceled.
 message ExecutionCancelResponse{
 }
 
-// ExecutionStatusRequest checks where a task stands after approval. Only the
-// session that created the task can check it.
+// ExecutionStatusRequest checks the state of an approved task. Only the session
+// that created the task can check it.
 message ExecutionStatusRequest{
   uint64 taskid = 1; // Task id to check
 }
-// ExecutionState is where an approved task stands for its host.
+// ExecutionState is the state of an approved task, as the host sees it.
 enum ExecutionState {
   EXECUTION_STATE_UNSPECIFIED = 0; // Never sent, an unset state
-  EXECUTION_STATE_RUNNING     = 1; // The task's apps still run
-  EXECUTION_STATE_AWAITING    = 2; // Apps ended, owner reviews the report
-  EXECUTION_STATE_RESOLVED    = 3; // The review closed, so exec_result answers
+  EXECUTION_STATE_RUNNING     = 1; // The task's arklets are still running
+  EXECUTION_STATE_AWAITING    = 2; // Arklets finished, owner reviewing the report
+  EXECUTION_STATE_RESOLVED    = 3; // Review closed, so exec_result now answers
 }
-// ExecutionStatusResponse reports where an approved task stands.
+// ExecutionStatusResponse returns the current state of an approved task.
 message ExecutionStatusResponse{
   reserved 1; // Kept free, since older hosts read it as their pending flag
   reserved 2; // Kept free, since older hosts read it as their result
 
-  ExecutionState state = 3; // Where the task stands
+  ExecutionState state = 3; // Current state of the task
 }
 
-// ExecutionResultRequest fetches the result of a resolved task for the session
-// that created it.
+// ExecutionResultRequest fetches the result of a resolved task. Only the
+// session that created the task can fetch it.
 //
-// A released task answers with what the owner saw, the same until the task
-// closes for the host. A withheld task fails it with the reserved error its
-// report's approval closed with, and that failure closes the task.
+// For a released task, the Ark returns the metadata the owner saw. The reply
+// stays the same until the task closes for the host. For a withheld task, the
+// request fails with the reserved error that says why the release prompt
+// closed. That failure closes the task.
 message ExecutionResultRequest{
-  uint64 taskid = 1; // Task id to fetch the result of
+  uint64 taskid = 1; // Task id to fetch the result for
 }
-// ExecutionResultResponse holds what the owner saw when releasing the task's
-// output, which the host then reads through ExecutionOutputRequest.
+// ExecutionResultResponse returns the task metadata the owner saw on release.
+// The host then reads the task's output through ExecutionOutputRequest.
 message ExecutionResultResponse{
-  string          id           = 1; // App id when it's notarized, empty otherwise
-  string          name         = 2; // App name from its manifest
-  string          version      = 3; // App version from its manifest
-  bool            develop      = 4; // Whether the app is a develop build
+  string          id           = 1; // Root arklet's id when notarized, empty otherwise
+  string          name         = 2; // Root arklet's name from its manifest
+  string          version      = 3; // Root arklet's version from its manifest
+  bool            debug        = 4; // Whether the root arklet is a debug build
   bool            success      = 5; // Whether the task succeeded
-  repeated string paths        = 6; // Paths of the owner's data as mounted, without public grants
+  repeated string paths        = 6; // Paths of the owner's data as mounted, omitting public grants
   string          media        = 7; // Report media type, always text/markdown
-  uint64          stdout_bytes = 8; // Length in bytes of the report, the app's standard output
-  uint64          stderr_bytes = 9; // Length in bytes of a develop build's standard error, 0 otherwise
+  uint64          stdout_bytes = 8; // Length in bytes of the report, the root arklet's standard output
+  uint64          stderr_bytes = 9; // Length in bytes of a debug build's standard error, 0 otherwise
 }
 
-// ExecutionStream names one of the app's output streams.
+// ExecutionStream identifies one of the root arklet's output streams.
 enum ExecutionStream {
   EXECUTION_STREAM_UNSPECIFIED = 0; // Never sent, an unset stream
   EXECUTION_STREAM_STDOUT      = 1; // Standard output, the report
-  EXECUTION_STREAM_STDERR      = 2; // Standard error, kept for develop builds only
+  EXECUTION_STREAM_STDERR      = 2; // Standard error, kept for debug builds only
 }
-// ExecutionOutputRequest reads the next piece of a released task's output for
-// the session that created it.
+// ExecutionOutputRequest reads the next chunk of a released task's output. Only
+// the session that created the task can read it.
 //
-// Each stream is read once and in order, in pieces of the size the host asks
-// for. The Ark refuses a size of zero, or one whose answer would not fit a
-// wire message. The task closes for the host once exec_result has answered
-// and both streams are read to their end.
+// Each stream is read once and in order, in chunks of the size the host asks
+// for. The Ark refuses a size of zero, or any size whose reply would not fit in
+// a wire message. The task closes for the host once the Ark has answered
+// exec_result and both streams have been read to the end.
 message ExecutionOutputRequest{
-  uint64          taskid = 1; // Task id to read the output of
+  uint64          taskid = 1; // Task id to read output from
   ExecutionStream stream = 2; // Stream to read
-  uint64          offset = 3; // Bytes of the stream read so far, the only offset the Ark accepts
-  uint64          size   = 4; // Most bytes to return, chosen by the host
+  uint64          offset = 3; // Bytes read from this stream so far, the only offset the Ark accepts
+  uint64          size   = 4; // Maximum bytes to return, chosen by the host
 }
-// ExecutionOutputResponse carries the next piece of the requested stream.
+// ExecutionOutputResponse carries the next chunk of the requested stream.
 message ExecutionOutputResponse{
   bytes chunk = 1; // The requested bytes, fewer only at the stream's end
 }
 
-// ExecutionModuleSizeRequest asks the host for the size of a module of the
-// task, named by its 32-byte SHA-256 digest. The Ark keeps one module request
-// in flight per task. Each request gets 30s; an unanswered one fails the task.
+// ExecutionModuleSizeRequest asks the host for the size of a module in the
+// task, identifying the arklet by its digest. The Ark keeps one module request
+// in flight per task and fails the task if a request goes unanswered for 30s.
 message ExecutionModuleSizeRequest{
   uint64 taskid = 1; // Task id whose module the Ark needs
-  bytes sha256 = 2;  // Module's SHA-256 digest, exactly 32 bytes
+  bytes digest = 2;  // Arklet's digest, exactly 32 bytes
 }
 // ExecutionModuleSizeResponse returns the module's size in bytes. A host that
 // cannot serve the module answers with an error, and the Ark refuses the task.
 message ExecutionModuleSizeResponse{
-  uint64 size = 1; // Size of the module in bytes
+  uint64 size = 1; // Size of the module in bytes, including any signature section
 }
 
-// ExecutionModuleReadRequest asks the host for a module's bytes from offset,
-// at most size of them. The request never passes the module's end and asks for
-// at most 1 MiB. The Ark keeps one module request in flight per task. Each
-// request gets 30s; an unanswered one fails the task.
+// ExecutionModuleReadRequest asks the host for up to size bytes of a module
+// starting at offset. The Ark never reads past the module's end and caps each
+// read at 1 MiB. It keeps one module request in flight per task and fails the
+// task if a request goes unanswered for 30s.
 message ExecutionModuleReadRequest{
   uint64 taskid = 1; // Task id whose module the Ark needs
-  bytes sha256 = 2;  // Module's SHA-256 digest, exactly 32 bytes
+  bytes digest = 2;  // Arklet's digest, exactly 32 bytes
   uint64 offset = 3; // Byte offset within the module
-  uint64 size = 4;   // Most bytes to return, at most 1 MiB
+  uint64 size = 4;   // Maximum bytes to return, at most 1 MiB
 }
-// ExecutionModuleReadResponse carries at least one byte and at most the size
-// requested. The Ark continues where the answer ended. An empty or longer
-// answer fails the task.
+// ExecutionModuleReadResponse returns at least one byte and at most the
+// requested size. The Ark continues reading from where the chunk ended. An
+// empty chunk, or one longer than requested, fails the task.
 //
-// Hosts answer once they hold the size asked for, or about once a second with
-// what they hold, whichever comes first.
+// Hosts reply once they have the requested bytes, or about once a second with
+// the bytes they have ready, whichever comes first.
 message ExecutionModuleReadResponse{
   bytes chunk = 1; // Bytes of the module from the requested offset
 }
@@ -827,13 +833,13 @@ message SlotUploadProcessResponse {
 }
 
 
-// DatasetPathsRequest requests the map of every path an app can read, the
-// dataset view the device derives from its slots, lenses included.
+// DatasetPathsRequest asks for every path an arklet can read. These paths form
+// the dataset view the Ark derives from its slots, including lenses.
 message DatasetPathsRequest {
 }
-// DatasetPathsResponse maps every path an app can read, available or not, in
-// tree order. It describes the tree only and never carries a value from the
-// owner's data.
+// DatasetPathsResponse lists every path an arklet can read, available or not,
+// in tree order. The response describes only the tree and never carries a value
+// from the owner's data.
 message DatasetPathsResponse {
   repeated DatasetPath paths = 1; // Every path pattern, in tree order
 }

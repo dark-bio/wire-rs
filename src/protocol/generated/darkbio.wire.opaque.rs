@@ -144,7 +144,7 @@ pub mod host_to_ark {
         /// Marks an upload complete and polls its processing
         #[prost(bytes, tag = "1544")]
         SlotUploadProcess(::prost::bytes::Bytes),
-        /// Maps every path an app can read, from the dataset view
+        /// Lists every path an arklet can read in the dataset view
         #[prost(bytes, tag = "1793")]
         DatasetPaths(::prost::bytes::Bytes),
         /// Unreleased messages served by development firmware only, carried opaquely
@@ -299,7 +299,7 @@ pub mod ark_to_host {
         /// Processing progress of the completed upload
         #[prost(bytes, tag = "1544")]
         SlotUploadProcess(::prost::bytes::Bytes),
-        /// Every path an app can read, with its description, format and examples
+        /// Every path an arklet can read, with its description, format and examples
         #[prost(bytes, tag = "1793")]
         DatasetPaths(::prost::bytes::Bytes),
         /// Unreleased messages emitted by development firmware only, in response to

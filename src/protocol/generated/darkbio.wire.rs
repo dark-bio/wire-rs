@@ -144,7 +144,7 @@ pub mod host_to_ark {
         /// Marks an upload complete and polls its processing
         #[prost(message, tag = "1544")]
         SlotUploadProcess(super::SlotUploadProcessRequest),
-        /// Maps every path an app can read, from the dataset view
+        /// Lists every path an arklet can read in the dataset view
         #[prost(message, tag = "1793")]
         DatasetPaths(super::DatasetPathsRequest),
         /// Unreleased messages served by development firmware only, carried opaquely
@@ -299,7 +299,7 @@ pub mod ark_to_host {
         /// Processing progress of the completed upload
         #[prost(message, tag = "1544")]
         SlotUploadProcess(super::SlotUploadProcessResponse),
-        /// Every path an app can read, with its description, format and examples
+        /// Every path an arklet can read, with its description, format and examples
         #[prost(message, tag = "1793")]
         DatasetPaths(super::DatasetPathsResponse),
         /// Unreleased messages emitted by development firmware only, in response to
@@ -433,10 +433,10 @@ pub struct GenuinityProofResponse {
 /// NotarySyncRequest installs the current notary key and revocations on the Ark.
 ///
 /// The notary root attests the notary key, which signs three sorted revocation
-/// lists: app digests by SHA-256, signer keys by fingerprint and publisher names.
+/// lists: arklet digests, signer keys by fingerprint and publisher names.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct NotarySyncRequest {
-    /// Sign[Cloud]["notarysync-v1"][null]([notary_cwt, Sign[Notary]["notarization-v1"][null](\[app_sha256s, signer_ids, publishers\])])
+    /// Sign[Cloud]["notarysync-v1"][null]([notary_cwt, Sign[Notary]["notarization-v1"][null](\[arklet_digests, signer_ids, publishers\])])
     #[prost(bytes = "vec", tag = "1")]
     pub sync: ::prost::alloc::vec::Vec<u8>,
 }
@@ -649,215 +649,221 @@ pub struct RelayOutboundRequest {
 pub struct RelayOutboundResponse {}
 /// UnlockRequest asks the Ark to open its user data storage.
 ///
-/// The Ark answers once the owner approves or declines on their phone, or the
-/// approval window runs out.
+/// The Ark prompts the owner on their phone. It answers once they approve or
+/// decline, or once the prompt expires.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct UnlockRequest {}
 /// UnlockResponse acknowledges the completed unlock. Any other outcome gets an
 /// error instead.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct UnlockResponse {}
-/// ExecutionCreateRequest creates a task, naming its main app's module by its
-/// 32-byte SHA-256 digest. The Ark answers at once with a new task id, or
-/// refuses when it has no free task slot.
+/// ExecutionCreateRequest creates a task for a root arklet identified by its
+/// digest. The Ark replies immediately with a new task id, or refuses when no
+/// task slot is free.
 ///
-/// The task belongs to the session that created it. Ending that session drops
-/// the task at any stage, canceling apps that still run. A task that waits 5s
-/// between steps without the host's next request expires.
+/// An arklet is a WebAssembly module that ends with a signature section when
+/// notarized. Its digest is the SHA-256 of all bytes before that section, or of
+/// the whole module if there is no signature section.
+///
+/// The task belongs to the session that created it. Ending the session drops
+/// the task at any stage and cancels any arklets still running. A task expires
+/// if 5s pass between steps without the next request from the host.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionCreateRequest {
-    /// Main module's SHA-256 digest, exactly 32 bytes
+    /// Root arklet's digest, exactly 32 bytes
     #[prost(bytes = "vec", tag = "1")]
-    pub sha256: ::prost::alloc::vec::Vec<u8>,
+    pub digest: ::prost::alloc::vec::Vec<u8>,
 }
-/// ExecutionCreateResponse contains the new task's id, which every later
-/// message about it carries.
+/// ExecutionCreateResponse returns the new task's id, carried by every later
+/// message for that task.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionCreateResponse {
     /// Task id to load and start
     #[prost(uint64, tag = "1")]
     pub taskid: u64,
 }
-/// ExecutionLoadRequest fetches and checks every module of the task and runs
-/// their manifest passes. It fetches the main module first, then dependencies,
-/// depth first in manifest order, each distinct module once. The Ark asks the
-/// host through exec_module_size and exec_module_read, one request per task
-/// in flight. A request left unanswered for 30s fails the task.
+/// ExecutionLoadRequest fetches and checks every module in the task and runs
+/// each manifest pass. The Ark requests each distinct module once, starting with
+/// the root arklet and then its dependencies depth-first in manifest order. It
+/// sends exec_module_size and exec_module_read to the host, keeping one request
+/// in flight per task. If a request goes unanswered for 30s, the task fails.
 ///
-/// Loading has no overall deadline. The host waits for the Ark's answer or
-/// cancels the task. A task already loaded or started fails this request.
+/// Loading has no overall deadline; the host waits for the reply or cancels the
+/// task. The Ark refuses this request if the task is already loaded or started.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionLoadRequest {
     /// Task id returned by ExecutionCreateResponse
     #[prost(uint64, tag = "1")]
     pub taskid: u64,
 }
-/// ExecutionLoadResponse acknowledges that the task is loaded. A refusal gets
-/// an error instead.
+/// ExecutionLoadResponse confirms that the task is loaded. If the Ark refuses
+/// the task, it replies with an error instead.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionLoadResponse {}
-/// ExecutionStartRequest reserves room for the task's approval records and
-/// opens the approval on the owner's phone. It fails unless the task is loaded.
+/// ExecutionStartRequest reserves room for the task's run and release prompts
+/// and opens the run prompt on the owner's phone. The Ark refuses this request
+/// unless the task is loaded.
 ///
-/// The Ark answers once the owner approves. A decline gets the reserved
-/// UNAUTHORIZED error, an expired approval UNCONFIRMED, and an approval that
-/// could not be sent to the phone UNDELIVERED.
+/// The Ark replies once the owner approves. It returns the reserved UNAUTHORIZED
+/// error if the owner declines, UNCONFIRMED if the prompt expires, or
+/// UNDELIVERED if the prompt cannot be sent to the phone.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionStartRequest {
     /// Task id returned by ExecutionCreateResponse
     #[prost(uint64, tag = "1")]
     pub taskid: u64,
 }
-/// ExecutionStartResponse acknowledges the owner's approval, after which the
-/// task's apps run.
+/// ExecutionStartResponse confirms that the owner approved the task. The Ark
+/// then runs the task's arklets.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionStartResponse {}
-/// ExecutionCancelRequest cancels a task at any stage before its apps end,
-/// including loading and awaiting the owner's approval. Canceling a task whose
-/// apps run fails it, and its report then goes to the owner's review like any
-/// other. A task whose apps already ended cannot be canceled.
+/// ExecutionCancelRequest cancels a task at any stage before its arklets finish,
+/// including while loading or waiting for the owner's approval. Canceling while
+/// the arklets are running fails the task, and its report goes to the owner for
+/// review like any other. Once the arklets finish, the task cannot be canceled.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionCancelRequest {
     /// Task id to cancel
     #[prost(uint64, tag = "1")]
     pub taskid: u64,
 }
-/// ExecutionCancelResponse acknowledges the canceled task.
+/// ExecutionCancelResponse confirms that the task was canceled.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionCancelResponse {}
-/// ExecutionStatusRequest checks where a task stands after approval. Only the
-/// session that created the task can check it.
+/// ExecutionStatusRequest checks the state of an approved task. Only the session
+/// that created the task can check it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionStatusRequest {
     /// Task id to check
     #[prost(uint64, tag = "1")]
     pub taskid: u64,
 }
-/// ExecutionStatusResponse reports where an approved task stands.
+/// ExecutionStatusResponse returns the current state of an approved task.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionStatusResponse {
-    /// Where the task stands
+    /// Current state of the task
     #[prost(enumeration = "ExecutionState", tag = "3")]
     pub state: i32,
 }
-/// ExecutionResultRequest fetches the result of a resolved task for the session
-/// that created it.
+/// ExecutionResultRequest fetches the result of a resolved task. Only the
+/// session that created the task can fetch it.
 ///
-/// A released task answers with what the owner saw, the same until the task
-/// closes for the host. A withheld task fails it with the reserved error its
-/// report's approval closed with, and that failure closes the task.
+/// For a released task, the Ark returns the metadata the owner saw. The reply
+/// stays the same until the task closes for the host. For a withheld task, the
+/// request fails with the reserved error that says why the release prompt
+/// closed. That failure closes the task.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionResultRequest {
-    /// Task id to fetch the result of
+    /// Task id to fetch the result for
     #[prost(uint64, tag = "1")]
     pub taskid: u64,
 }
-/// ExecutionResultResponse holds what the owner saw when releasing the task's
-/// output, which the host then reads through ExecutionOutputRequest.
+/// ExecutionResultResponse returns the task metadata the owner saw on release.
+/// The host then reads the task's output through ExecutionOutputRequest.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionResultResponse {
-    /// App id when it's notarized, empty otherwise
+    /// Root arklet's id when notarized, empty otherwise
     #[prost(string, tag = "1")]
     pub id: ::prost::alloc::string::String,
-    /// App name from its manifest
+    /// Root arklet's name from its manifest
     #[prost(string, tag = "2")]
     pub name: ::prost::alloc::string::String,
-    /// App version from its manifest
+    /// Root arklet's version from its manifest
     #[prost(string, tag = "3")]
     pub version: ::prost::alloc::string::String,
-    /// Whether the app is a develop build
+    /// Whether the root arklet is a debug build
     #[prost(bool, tag = "4")]
-    pub develop: bool,
+    pub debug: bool,
     /// Whether the task succeeded
     #[prost(bool, tag = "5")]
     pub success: bool,
-    /// Paths of the owner's data as mounted, without public grants
+    /// Paths of the owner's data as mounted, omitting public grants
     #[prost(string, repeated, tag = "6")]
     pub paths: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
     /// Report media type, always text/markdown
     #[prost(string, tag = "7")]
     pub media: ::prost::alloc::string::String,
-    /// Length in bytes of the report, the app's standard output
+    /// Length in bytes of the report, the root arklet's standard output
     #[prost(uint64, tag = "8")]
     pub stdout_bytes: u64,
-    /// Length in bytes of a develop build's standard error, 0 otherwise
+    /// Length in bytes of a debug build's standard error, 0 otherwise
     #[prost(uint64, tag = "9")]
     pub stderr_bytes: u64,
 }
-/// ExecutionOutputRequest reads the next piece of a released task's output for
-/// the session that created it.
+/// ExecutionOutputRequest reads the next chunk of a released task's output. Only
+/// the session that created the task can read it.
 ///
-/// Each stream is read once and in order, in pieces of the size the host asks
-/// for. The Ark refuses a size of zero, or one whose answer would not fit a
-/// wire message. The task closes for the host once exec_result has answered
-/// and both streams are read to their end.
+/// Each stream is read once and in order, in chunks of the size the host asks
+/// for. The Ark refuses a size of zero, or any size whose reply would not fit in
+/// a wire message. The task closes for the host once the Ark has answered
+/// exec_result and both streams have been read to the end.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionOutputRequest {
-    /// Task id to read the output of
+    /// Task id to read output from
     #[prost(uint64, tag = "1")]
     pub taskid: u64,
     /// Stream to read
     #[prost(enumeration = "ExecutionStream", tag = "2")]
     pub stream: i32,
-    /// Bytes of the stream read so far, the only offset the Ark accepts
+    /// Bytes read from this stream so far, the only offset the Ark accepts
     #[prost(uint64, tag = "3")]
     pub offset: u64,
-    /// Most bytes to return, chosen by the host
+    /// Maximum bytes to return, chosen by the host
     #[prost(uint64, tag = "4")]
     pub size: u64,
 }
-/// ExecutionOutputResponse carries the next piece of the requested stream.
+/// ExecutionOutputResponse carries the next chunk of the requested stream.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionOutputResponse {
     /// The requested bytes, fewer only at the stream's end
     #[prost(bytes = "vec", tag = "1")]
     pub chunk: ::prost::alloc::vec::Vec<u8>,
 }
-/// ExecutionModuleSizeRequest asks the host for the size of a module of the
-/// task, named by its 32-byte SHA-256 digest. The Ark keeps one module request
-/// in flight per task. Each request gets 30s; an unanswered one fails the task.
+/// ExecutionModuleSizeRequest asks the host for the size of a module in the
+/// task, identifying the arklet by its digest. The Ark keeps one module request
+/// in flight per task and fails the task if a request goes unanswered for 30s.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionModuleSizeRequest {
     /// Task id whose module the Ark needs
     #[prost(uint64, tag = "1")]
     pub taskid: u64,
-    /// Module's SHA-256 digest, exactly 32 bytes
+    /// Arklet's digest, exactly 32 bytes
     #[prost(bytes = "vec", tag = "2")]
-    pub sha256: ::prost::alloc::vec::Vec<u8>,
+    pub digest: ::prost::alloc::vec::Vec<u8>,
 }
 /// ExecutionModuleSizeResponse returns the module's size in bytes. A host that
 /// cannot serve the module answers with an error, and the Ark refuses the task.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionModuleSizeResponse {
-    /// Size of the module in bytes
+    /// Size of the module in bytes, including any signature section
     #[prost(uint64, tag = "1")]
     pub size: u64,
 }
-/// ExecutionModuleReadRequest asks the host for a module's bytes from offset,
-/// at most size of them. The request never passes the module's end and asks for
-/// at most 1 MiB. The Ark keeps one module request in flight per task. Each
-/// request gets 30s; an unanswered one fails the task.
+/// ExecutionModuleReadRequest asks the host for up to size bytes of a module
+/// starting at offset. The Ark never reads past the module's end and caps each
+/// read at 1 MiB. It keeps one module request in flight per task and fails the
+/// task if a request goes unanswered for 30s.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionModuleReadRequest {
     /// Task id whose module the Ark needs
     #[prost(uint64, tag = "1")]
     pub taskid: u64,
-    /// Module's SHA-256 digest, exactly 32 bytes
+    /// Arklet's digest, exactly 32 bytes
     #[prost(bytes = "vec", tag = "2")]
-    pub sha256: ::prost::alloc::vec::Vec<u8>,
+    pub digest: ::prost::alloc::vec::Vec<u8>,
     /// Byte offset within the module
     #[prost(uint64, tag = "3")]
     pub offset: u64,
-    /// Most bytes to return, at most 1 MiB
+    /// Maximum bytes to return, at most 1 MiB
     #[prost(uint64, tag = "4")]
     pub size: u64,
 }
-/// ExecutionModuleReadResponse carries at least one byte and at most the size
-/// requested. The Ark continues where the answer ended. An empty or longer
-/// answer fails the task.
+/// ExecutionModuleReadResponse returns at least one byte and at most the
+/// requested size. The Ark continues reading from where the chunk ended. An
+/// empty chunk, or one longer than requested, fails the task.
 ///
-/// Hosts answer once they hold the size asked for, or about once a second with
-/// what they hold, whichever comes first.
+/// Hosts reply once they have the requested bytes, or about once a second with
+/// the bytes they have ready, whichever comes first.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ExecutionModuleReadResponse {
     /// Bytes of the module from the requested offset
@@ -1082,13 +1088,13 @@ pub struct SlotUploadProcessResponse {
     #[prost(string, tag = "6")]
     pub failure: ::prost::alloc::string::String,
 }
-/// DatasetPathsRequest requests the map of every path an app can read, the
-/// dataset view the device derives from its slots, lenses included.
+/// DatasetPathsRequest asks for every path an arklet can read. These paths form
+/// the dataset view the Ark derives from its slots, including lenses.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct DatasetPathsRequest {}
-/// DatasetPathsResponse maps every path an app can read, available or not, in
-/// tree order. It describes the tree only and never carries a value from the
-/// owner's data.
+/// DatasetPathsResponse lists every path an arklet can read, available or not,
+/// in tree order. The response describes only the tree and never carries a value
+/// from the owner's data.
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct DatasetPathsResponse {
     /// Every path pattern, in tree order
@@ -1155,15 +1161,15 @@ pub enum ReservedErrors {
     /// The peer serves this request but not in its current state, before cloud
     /// sync, notary sync or pairing. It may once the state changes.
     Unavailable = 4,
-    /// The peer serves this request but the phone approval it depends on did not
-    /// authorize it. The owner declined, or the phone's answer broke the approval's
-    /// rules and counts as a decline.
+    /// The peer serves this request but the owner's decision on the phone did not
+    /// authorize it. The owner declined, or the decision broke the prompt's rules
+    /// and counts as a decline.
     Unauthorized = 5,
-    /// The peer serves this request but the approval it depends on did not arrive
-    /// before its window ran out, on the phone or at the button.
+    /// The peer serves this request but the approval it needs did not arrive in
+    /// time, on the phone or at the button.
     Unconfirmed = 6,
-    /// The peer serves this request but the approval it depends on could not be
-    /// sent to the phone, since the relay failed on the way.
+    /// The peer serves this request but could not send the prompt to the phone
+    /// because the relay failed.
     Undelivered = 7,
 }
 impl ReservedErrors {
@@ -1198,17 +1204,17 @@ impl ReservedErrors {
         }
     }
 }
-/// ExecutionState is where an approved task stands for its host.
+/// ExecutionState is the state of an approved task, as the host sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]
 pub enum ExecutionState {
     /// Never sent, an unset state
     Unspecified = 0,
-    /// The task's apps still run
+    /// The task's arklets are still running
     Running = 1,
-    /// Apps ended, owner reviews the report
+    /// Arklets finished, owner reviewing the report
     Awaiting = 2,
-    /// The review closed, so exec_result answers
+    /// Review closed, so exec_result now answers
     Resolved = 3,
 }
 impl ExecutionState {
@@ -1235,7 +1241,7 @@ impl ExecutionState {
         }
     }
 }
-/// ExecutionStream names one of the app's output streams.
+/// ExecutionStream identifies one of the root arklet's output streams.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]
 pub enum ExecutionStream {
@@ -1243,7 +1249,7 @@ pub enum ExecutionStream {
     Unspecified = 0,
     /// Standard output, the report
     Stdout = 1,
-    /// Standard error, kept for develop builds only
+    /// Standard error, kept for debug builds only
     Stderr = 2,
 }
 impl ExecutionStream {
