@@ -55,7 +55,7 @@ A request returns a `Promise` at once, and `wait` blocks until the reply arrives
 
 The application must keep receiving and answering the peer's requests while its own requests wait for replies. By default, a session holds at most 1024 pending peer requests and 16 MiB of buffered incoming messages. Exceeding either closes the session, since the protocol has no flow control.
 
-A host runs an app through `exec_create`, `exec_load` and `exec_start`. Creation names the main module by its SHA-256 digest and returns a task id. While loading waits, the host answers the Ark's `exec_module_size` and `exec_module_read` requests for the main module and its dependencies. Loading has no overall deadline; each module request gets 30s. Starting opens the approval on the owner's phone in Ark Companion, and the task's apps run once the owner approves.
+An arklet is a WebAssembly program that runs on an Ark. To run one, a host sends `exec_create`, `exec_load` and `exec_start` in turn. `exec_create` identifies the root arklet by its digest and returns a task id. While `exec_load` waits for a reply, the host answers the Ark's `exec_module_size` and `exec_module_read` requests for the root arklet and its dependencies. Loading has no overall deadline; each module request gets 30s. `exec_start` opens a prompt on the owner's phone in Ark Companion, and the Ark runs the task's arklets once the owner approves.
 
 ## Timeouts and clocks
 

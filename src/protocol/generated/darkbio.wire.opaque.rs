@@ -123,9 +123,9 @@ pub mod host_to_ark {
         /// Lists the state of every data slot
         #[prost(bytes, tag = "1537")]
         SlotList(::prost::bytes::Bytes),
-        /// Resets a slot to empty whatever its state
+        /// Empties a slot in any state
         #[prost(bytes, tag = "1538")]
-        SlotRepair(::prost::bytes::Bytes),
+        SlotReset(::prost::bytes::Bytes),
         /// Removes the contents of a filled slot
         #[prost(bytes, tag = "1539")]
         SlotDelete(::prost::bytes::Bytes),
@@ -144,7 +144,7 @@ pub mod host_to_ark {
         /// Marks an upload complete and polls its processing
         #[prost(bytes, tag = "1544")]
         SlotUploadProcess(::prost::bytes::Bytes),
-        /// Maps every path an app can read, from the dataset view
+        /// Lists every path an arklet can read in the dataset view
         #[prost(bytes, tag = "1793")]
         DatasetPaths(::prost::bytes::Bytes),
         /// Unreleased messages served by development firmware only, carried opaquely
@@ -278,9 +278,9 @@ pub mod ark_to_host {
         /// Current state of every data slot
         #[prost(bytes, tag = "1537")]
         SlotList(::prost::bytes::Bytes),
-        /// Acknowledges the reset slot
+        /// Confirms the slot was reset
         #[prost(bytes, tag = "1538")]
-        SlotRepair(::prost::bytes::Bytes),
+        SlotReset(::prost::bytes::Bytes),
         /// Acknowledges the deleted slot
         #[prost(bytes, tag = "1539")]
         SlotDelete(::prost::bytes::Bytes),
@@ -299,7 +299,7 @@ pub mod ark_to_host {
         /// Processing progress of the completed upload
         #[prost(bytes, tag = "1544")]
         SlotUploadProcess(::prost::bytes::Bytes),
-        /// Every path an app can read, with its description, format and examples
+        /// Every path an arklet can read, with its description, format and examples
         #[prost(bytes, tag = "1793")]
         DatasetPaths(::prost::bytes::Bytes),
         /// Unreleased messages emitted by development firmware only, in response to
