@@ -1,6 +1,6 @@
 [package]
 name = "darkbio-wire"
-version = "0.20.0"
+version = "0.20.1"
 authors = ["Péter Szilágyi <peter@dark.bio>"]
 description = "Encrypted protocol between Ark and host"
 repository = "https://github.com/dark-bio/wire-rs"
@@ -30,18 +30,18 @@ arbitrary = { version = "1.5.0", features = ["derive"], optional = true }
 base64 = { version = "0.23.1", optional = true }
 criterion = { version = "0.8.2", optional = true }
 darkbio-clock = "0.4.0"
-darkbio-cobs = "1.0.2"
-darkbio-crypto = { version = "0.21.7", features = ["cbor", "cose", "cwt", "xdsa", "xhpke"] }
-darkbio-trust = "0.8.3"
+darkbio-cobs = "1.0.3"
+darkbio-crypto = { version = "0.21.10", features = ["cbor", "cose", "cwt", "xdsa", "xhpke"] }
+darkbio-trust = "0.8.4"
 getrandom = { version = "0.4.4", optional = true }
 memchr = "2.8.4"
 prost = "0.14.6"
-rand_chacha = { version = "0.10.0", optional = true }
+rand_chacha = { version = "0.10.1", optional = true }
 serde_json = { version = "1.0.157", optional = true }
 sha2 = { version = "0.11.3", optional = true }
 strum = { version = "0.28.0", features = ["derive"], optional = true }
 sysinfo = { version = "0.40.5", optional = true }
-thiserror = "2.0.21"
+thiserror = "2.0.24"
 tracing = "0.1.45" # Keep >= 0.1.40, fixes Instrumented use-after-free (RUSTSEC-2023-0078)
 
 [dev-dependencies]
